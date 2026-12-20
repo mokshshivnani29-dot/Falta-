@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nathsiv · Gestión de compras</title>
+<meta name="claude:search" content="Aplicación de gestión de compras para un mayorista: se suben pedidos de clientes en PDF, Excel o foto, se identifican los artículos del catálogo, se agrupan por marca y se suman las cantidades. Opcionalmente compara con el stock del almacén y genera un Excel con una pestaña por marca y fórmulas. Diseño marfil y bronce con revisión editable antes de descargar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#faf6ee,#16120d);--pane:light-dark(#fffdf8,#1f1a13);--soft:light-dark(#f2ebdd,#2a2319);--line:light-dark(#e4d8c3,#3a3125);
+--ink:light-dark(#2a2219,#f1e8d8);--mut:light-dark(#7b6d5a,#b3a48c);--br:light-dark(#9a6b37,#d2a468);--br2:light-dark(#7a5226,#e8c38c);--brs:light-dark(#efe1c9,#3b2e1d);
+--ok:light-dark(#3f7a4a,#8fd09b);--oks:light-dark(#e5f1e4,#1f3323);--warn:light-dark(#a0661a,#f0b964);--warns:light-dark(#fbeed6,#3a2c14);--bad:light-dark(#a8392e,#f2948a);--bads:light-dark(#f8e2de,#3a1d19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:700;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--br);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--pane);font-weight:600;font-size:15px}
+.btn:hover{border-color:var(--br)}
+.btn.pri{background:var(--br);border-color:var(--br);color:#fffaf0}
+.btn.pri:hover{background:var(--br2);border-color:var(--br2)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:8px}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn:disabled{opacity:.5;cursor:default}
+.mut{color:var(--mut)}.small{font-size:13px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:linear-gradient(180deg,var(--soft),var(--bg));border-bottom:1px solid var(--line)}
+.hd{display:flex;align-items:center;gap:14px;padding:16px 0 14px;flex-wrap:wrap}
+.logo{width:38px;height:58px;background:url(brand_om.svg) center/contain no-repeat;flex:none}
+.ttl small{display:block;font:600 12px Inter,sans-serif;color:var(--br);letter-spacing:.02em}
+.ttl h1{font-size:clamp(28px,4vw,40px)}
+.modes{margin-left:auto;display:flex;background:var(--pane);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px}
+.modes button{border:0;background:transparent;border-radius:9px;min-height:40px;padding:0 14px;font-weight:600;font-size:14px;color:var(--mut)}
+.modes button[aria-pressed=true]{background:var(--br);color:#fffaf0}
+@media(max-width:640px){.modes{margin-left:0;width:100%}.modes button{flex:1}}
+</style>
+<header>
+  <div class="wrap hd">
+    <div class="logo" role="img" aria-label="Nathsiv"></div>
+    <div class="ttl"><small>Nathsiv Trade S.L.</small><h1>Gestión de compras</h1></div>
+    <div class="modes" role="group" aria-label="Modo">
+      <button id="mAgr" aria-pressed="true">Agrupar pedidos</button>
+      <button id="mStk" aria-pressed="false">Comparar con stock</button>
+    </div>
+  </div>
+</header>
+
+<style>
+main{padding:22px 0 60px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.grid.one{grid-template-columns:minmax(0,1fr)}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pane);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h2{font-size:26px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card h2 .mut{font:500 14px Inter,sans-serif}
+.drop{display:block;margin-top:12px;border:1.5px dashed var(--br);border-radius:14px;background:var(--brs);padding:22px 16px;text-align:center;cursor:pointer;transition:background .15s}
+.drop.over{background:var(--soft)}
+.drop b{display:block;font-size:16px;margin-bottom:2px}
+.drop input{display:none}
+.files{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.ext{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;font:700 11px Inter,sans-serif;background:var(--brs);color:var(--br2)}
+.fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fn input{border:0;background:transparent;font-weight:600;width:100%;padding:0;border-bottom:1px dashed transparent}
+.fn input:focus{border-bottom-color:var(--br);outline:0}
+.fs{font-size:13px;color:var(--mut)}
+.fs .w{color:var(--warn);font-weight:600}.fs .e{color:var(--bad);font-weight:600}.fs .o{color:var(--ok);font-weight:600}
+.fa{display:flex;gap:4px}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--br);border-radius:50%;display:inline-block;vertical-align:-3px;animation:sp 0.8s linear infinite;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hint{margin-top:10px;font-size:13px;color:var(--mut)}
+</style>
+<main class="wrap">
+  <div class="grid one" id="inGrid">
+    <section class="card" id="cOrd">
+      <h2>Pedidos de clientes <span class="mut" id="ordCount"></span></h2>
+      <label class="drop" id="dOrd">
+        <input type="file" id="fOrd" multiple accept=".pdf,.xlsx,.xls,.csv,image/*">
+        <b>Suelta aquí los pedidos o pulsa para elegirlos</b>
+        <span class="mut small">PDF, Excel (.xlsx, .xls, .csv) o fotografías · varios a la vez</span>
+      </label>
+      <ul class="files" id="lOrd"></ul>
+    </section>
+    <section class="card" id="cStk" hidden>
+      <h2>Stock del almacén <span class="mut" id="stkCount"></span></h2>
+      <label class="drop" id="dStk">
+        <input type="file" id="fStk" multiple accept=".pdf,.xlsx,.xls,.csv,image/*">
+        <b>Suelta aquí las existencias o pulsa para elegirlas</b>
+        <span class="mut small">PDF, Excel o fotografías con modelo y unidades en stock</span>
+      </label>
+      <ul class="files" id="lStk"></ul>
+    </section>
+  </div>
+  <p class="hint" id="aiHint">Las fotos y los PDF escaneados se leen con Claude. Los modelos solo se aceptan si existen en el catálogo; lo demás queda en «Sin identificar» para que lo revises.</p>
+
+<style>
+.sumbar{margin-top:22px;display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.sumbar h2{font-size:32px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-left:auto}
+.kpi{background:var(--pane);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:110px}
+.kpi b{display:block;font:700 24px Inter,sans-serif;color:var(--br2);line-height:1.1}
+.kpi span{font-size:12px;color:var(--mut)}
+.brands{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px;scroll-snap-type:x mandatory}
+.bchip{scroll-snap-align:start;flex:none;border:1px solid var(--line);background:var(--pane);border-radius:12px;padding:8px 12px;text-align:left;min-width:120px}
+.bchip b{display:block;font-size:14px}
+.bchip span{font-size:12px;color:var(--mut)}
+.bchip[aria-pressed=true]{background:var(--br);border-color:var(--br);color:#fffaf0}
+.bchip[aria-pressed=true] span{color:#f3e3c8}
+.issues{margin-top:14px;border:1px solid var(--warn);background:var(--warns);border-radius:14px;padding:12px 14px}
+.issues>summary{cursor:pointer;font-weight:600;color:var(--warn);list-style:none;display:flex;gap:8px;align-items:center}
+.issues>summary::-webkit-details-marker{display:none}
+.iss{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.iss:first-of-type{margin-top:10px}
+.iss .t{font-size:14px}
+.iss .t code{font:600 13px ui-monospace,Menlo,monospace;background:var(--pane);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.iss .src{font-size:12px;color:var(--mut)}
+.iss .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cands{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+@media(max-width:600px){.iss{grid-template-columns:minmax(0,1fr)}.iss .acts{justify-content:flex-start}}
+</style>
+  <section id="rev" hidden>
+    <div class="sumbar">
+      <h2 id="revTitle">Revisión</h2>
+      <div class="kpis" id="kpis"></div>
+    </div>
+    <div class="brands" id="brands" role="group" aria-label="Marcas"></div>
+    <details class="issues" id="issues" hidden open><summary id="issSum"></summary><div id="issList"></div></details>
+
+<style>
+.tools{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.search{flex:1 1 220px;display:flex;align-items:center;gap:8px;background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px}
+.search input{border:0;background:transparent;outline:0;width:100%;font-size:16px}
+.tblw{margin-top:12px;background:var(--pane);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{background:var(--soft);color:var(--mut);font-weight:600;font-size:12px;text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.bh td{background:var(--brs);font-weight:700;color:var(--br2);font-size:14px}
+tr.bh td span{font-weight:500;color:var(--mut);margin-left:8px;font-size:13px}
+td.n,th.n{text-align:right;white-space:nowrap}
+td.code{font-weight:700;white-space:nowrap}
+td.desc{color:var(--mut);font-size:13px}
+td.calc{font:500 13px ui-monospace,Menlo,monospace;color:var(--mut);white-space:nowrap}
+td.buy b{font-size:16px;color:var(--br2)}
+tr.ok td.buy b{color:var(--ok)}
+tr.okrow td{opacity:.62}
+.q{width:76px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:right;padding:0 8px;font-size:16px}
+.q:focus{border-color:var(--br);outline:0}
+.q.ed{border-color:var(--br);background:var(--brs)}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;background:var(--soft);color:var(--mut);margin-left:6px;white-space:nowrap}
+.tag.w{background:var(--warns);color:var(--warn)}.tag.ok{background:var(--oks);color:var(--ok)}
+.srcs{font-size:12px;color:var(--mut)}
+.bsel{border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:32px;font-size:13px;max-width:140px}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+@media(max-width:760px){
+ thead{display:none}
+ table,tbody{display:block}
+ tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+ tr.bh{display:block;padding:0}
+ tr.bh td{display:block;padding:8px 12px}
+ td{border:0;padding:2px 0}
+ td.code{grid-column:1/-1;padding-right:40px}
+ tr{position:relative}
+ td.desc,td.srcs-c,td.brand-c{grid-column:1/-1}
+ td[data-l]{display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:auto;background:var(--bg);border-radius:8px;padding:4px 8px}
+ td.brand-c{grid-column:1/-1}
+ td[data-l]::before{content:attr(data-l);font-size:12px;color:var(--mut)}
+ td.n{text-align:left}
+ td.del{position:absolute;top:6px;right:6px}
+}
+.foot{position:sticky;bottom:0;margin-top:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.foot .mut{flex:1 1 200px;font-size:14px}
+@media(max-width:600px){.foot .mut{display:none}.foot .btn{flex:1}}
+</style>
+    <div class="tools">
+      <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Buscar modelo o descripción" aria-label="Buscar"></div>
+      <button class="btn" id="bAdd"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Añadir artículo</button>
+      <label class="btn" id="showOkL" hidden><input type="checkbox" id="showOk"> Ver con stock suficiente</label>
+    </div>
+    <div class="tblw"><table id="tbl"><thead id="thd"></thead><tbody id="tbd"></tbody></table></div>
+    <div class="foot">
+      <span class="mut" id="footTxt"></span>
+      <button class="btn" id="bClear">Nueva compra</button>
+      <button class="btn pri" id="bXls"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Descargar Excel</button>
+    </div>
+  </section>
+  <section id="start" class="empty">Sube uno o varios pedidos para empezar. La app los lee, identifica cada modelo en el catálogo y suma las cantidades por marca.</section>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgb(20 14 6/.45);display:grid;place-items:center;padding:16px;z-index:50}
+.dlg[hidden]{display:none}
+.box{background:var(--pane);border:1px solid var(--line);border-radius:18px;width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+.box h3{font-size:24px;padding:16px 18px 0}
+.box .bd{padding:12px 18px;overflow:auto}
+.box .ft{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.res{list-style:none;margin:10px 0 0;padding:0}
+.res li button{width:100%;text-align:left;border:0;background:transparent;padding:9px 10px;border-radius:9px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
+.res li button:hover,.res li button:focus{background:var(--soft)}
+.res b{font-size:14px}.res span{font-size:12px;color:var(--mut);grid-column:2}
+.res i{font-style:normal;font-size:12px;color:var(--br2);grid-row:1/3;align-self:center;min-width:44px}
+.fld{display:grid;gap:4px;margin-top:10px}
+.fld label{font-size:13px;color:var(--mut)}
+.fld input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;max-width:92vw}
+</style>
+<div class="dlg" id="dPick" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="pkT">
+    <h3 id="pkT">Buscar en el catálogo</h3>
+    <div class="bd">
+      <div class="mut small" id="pkCtx"></div>
+      <div class="fld"><label for="pkQ">Modelo, referencia o descripción</label><input id="pkQ" autocomplete="off" placeholder="Ej. GX-CH1029 o cargador"></div>
+      <div class="fld" id="pkQtyF"><label for="pkQty">Cantidad</label><input id="pkQty" inputmode="numeric" placeholder="Unidades"></div>
+      <ul class="res" id="pkRes"></ul>
+    </div>
+    <div class="ft"><button class="btn" id="pkCancel">Cancelar</button></div>
+  </div>
+</div>
+<div class="dlg" id="dConf" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="cfT">
+    <h3 id="cfT">¿Empezar una compra nueva?</h3>
+    <div class="bd" id="cfB">Se quitarán los pedidos, el stock y los cambios de esta revisión.</div>
+    <div class="ft"><button class="btn" id="cfNo">Cancelar</button><button class="btn pri" id="cfYes">Sí, empezar de nuevo</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+{
+/* ============================================================
+   Nathsiv · Gestión de compras
+   1. Catálogo e identificación de modelos
+   2. Lectura de archivos (PDF, Excel, fotos) → líneas
+   3. Extracción de modelo y cantidad por línea
+   4. Estado, agrupación y revisión
+   5. Excel con una pestaña por marca
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const fmt=n=>Number(n||0).toLocaleString('es-ES');
+const uid=()=>Math.random().toString(36).slice(2,10);
+let toastT;function toast(m){let t=document.querySelector('.toast');if(!t){t=document.createElement('div');t.className='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),3200)}
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ---------- 1. CATÁLOGO ---------- */
+const CAT={items:[],by:new Map(),suf:new Map(),ean:new Map(),ready:false};
+// item: {code,num,desc,brand,caja,ean,price}
+async function loadCat(){
+  const r=await fetch('cat.json');const j=await r.json();
+  for(const a of j.items){const it={code:a[0],num:a[1],desc:a[2],brand:a[3],caja:a[4],ean:a[5],price:a[6]};CAT.items.push(it);CAT.by.set(N(it.code),it)}
+  for(const [al,code] of Object.entries(j.alias||{})){const k=N(al),it=CAT.by.get(N(code));if(it&&!CAT.by.has(k))CAT.by.set(k,it)}
+  for(const it of CAT.items){
+    const m=/^([A-Z]{1,4})[-\s]+(.+)$/.exec(it.code.toUpperCase());
+    if(m){const k=N(m[2]);if(k.length>=4&&/[A-Z]/.test(k)&&/\d/.test(k)){const l=CAT.suf.get(k)||[];if(!l.includes(it))l.push(it);CAT.suf.set(k,l)}}
+    if(it.ean&&/^\d{8,9}$/.test(it.ean)){const l=CAT.ean.get(it.ean)||[];l.push(it);CAT.ean.set(it.ean,l)}
+  }
+  CAT.ready=true;
+}
+const looksCode=t=>{const k=N(t);return k.length>=4&&k.length<=20&&/[A-Z]/.test(k)&&/\d/.test(k)};
+/* Busca un texto en el catálogo. Devuelve {it, how} o {cands} o null. Nunca inventa: solo modelos existentes. */
+function findCode(raw){
+  const up=String(raw||'').toUpperCase().trim();if(!up)return null;
+  const k=N(up);if(k.length<3)return null;
+  let it=CAT.by.get(k);if(it)return{it,how:'exacto'};
+  const m=/^([A-Z]{1,4})[-\s]+(.+)$/.exec(up);
+  if(m){const k2=N(m[2]);if(k2.length>=4&&/[A-Z]/.test(k2)&&/\d/.test(k2)){it=CAT.by.get(k2);if(it)return{it,how:'otro prefijo'}}}
+  const keys=[k];if(m)keys.push(N(m[2]));
+  for(const kk of keys){const l=CAT.suf.get(kk);if(l){if(l.length===1)return{it:l[0],how:m?'otro prefijo':'sin prefijo'};return{cands:l.slice(0,6)}}}
+  return null;
+}
+
+/* ---------- 2. LECTURA DE ARCHIVOS ---------- */
+// Cada archivo produce filas: {toks:[{t,x}], text}
+const extOf=n=>(n.split('.').pop()||'').toLowerCase();
+async function readPdfRows(buf,onp){
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;const rows=[],scan=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    onp&&onp(`página ${p}/${pdf.numPages}`);
+    const pg=await pdf.getPage(p);const tc=await pg.getTextContent();
+    const its=tc.items.filter(i=>i.str&&i.str.trim());
+    if(its.reduce((s,i)=>s+i.str.trim().length,0)<25){scan.push(p);continue}
+    const L=[];
+    for(const i of its){const x=i.transform[4],y=i.transform[5],h=Math.abs(i.transform[3])||8;
+      let row=L.find(r=>Math.abs(r.y-y)<=Math.max(2.2,h*.45));if(!row){row={y,h,it:[]};L.push(row)}row.it.push({s:i.str,x,w:i.width||0})}
+    L.sort((a,b)=>b.y-a.y);
+    for(const r of L){r.it.sort((a,b)=>a.x-b.x);const toks=[];
+      for(const c of r.it){const parts=c.s.split(/\s+/);let off=0;const per=c.s.length?c.w/c.s.length:5;
+        for(const pt of c.s.split(/(\s+)/)){if(pt.trim())toks.push({t:pt,x:c.x+off*per+pt.length*per/2});off+=pt.length}}
+      rows.push({toks,text:toks.map(t=>t.t).join(' '),page:p})}
+  }
+  return{rows,scan,pdf};
+}
+async function pdfPagesToImages(pdf,pages,onp){
+  const out=[];for(const p of pages){onp&&onp(`preparando página ${p}`);const pg=await pdf.getPage(p);const v=pg.getViewport({scale:1});const sc=Math.min(2,1700/Math.max(v.width,v.height));
+    const vp=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)))}return out;
+}
+function readSheetRows(buf){
+  const wb=XLSX.read(buf,{type:'array'});const rows=[];
+  for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});
+    for(const r of a){const toks=[];r.forEach((c,ci)=>{const s=String(c??'').trim();if(!s)return;
+        // una celda = un bloque; sus palabras comparten columna
+        s.split(/\s+/).forEach((t,k)=>toks.push({t,x:ci*1000+k,col:ci}))});
+      if(toks.length)rows.push({toks,text:r.filter(Boolean).join(' · '),sheet:n,cells:true})}}
+  return rows;
+}
+async function imageToBlob(file){
+  const bmp=await createImageBitmap(file).catch(()=>null);if(!bmp)return file;
+  const sc=Math.min(1,1800/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',.86));
+}
+
+/* ---------- Lectura con Claude (fotos, escaneados o a petición) ---------- */
+let SAMPLE=null,SAMPLE_IMG=false;
+(async()=>{try{const s=await window.claude?.use?.('sample');if(s){SAMPLE=s;try{SAMPLE_IMG=!!(await s.limits()).images}catch(e){SAMPLE_IMG=true}}}catch(e){}updHint()})();
+function updHint(){$('aiHint').textContent=SAMPLE&&SAMPLE_IMG?'Las fotos y los PDF escaneados se leen con Claude. Los modelos solo se aceptan si existen en el catálogo; lo demás queda en «Sin identificar» para que lo revises.':'Las fotos y los PDF escaneados se leen con reconocimiento de texto en el dispositivo (más lento y menos preciso con letra a mano). Los modelos solo se aceptan si existen en el catálogo.'}
+const PROMPT={
+ pedido:`Eres el lector de pedidos de un mayorista de electrónica y relojería. Las imágenes son un pedido de un cliente (puede ser una foto de una hoja escrita a mano, una captura de WhatsApp, un PDF escaneado o una tabla).
+Extrae TODAS las líneas de artículos pedidos. Para cada línea devuelve:
+- "modelo": el código, modelo o referencia del artículo EXACTAMENTE como está escrito (no lo corrijas, no lo completes, no añadas prefijos).
+- "cantidad": las unidades pedidas como número entero, o null si no se ve con claridad. No confundas la cantidad con precios, códigos de barras, números de catálogo ni "CAJA 20".
+- "texto": la línea completa tal como se lee.
+No inventes líneas ni modelos. Ignora cabeceras, totales, direcciones, teléfonos, fechas y firmas.
+Responde solo con JSON: {"lineas":[{"modelo":"...","cantidad":0,"texto":"..."}]}`,
+ stock:`Eres el lector de inventarios de un mayorista. Las imágenes son un listado de existencias del almacén.
+Extrae TODAS las líneas de artículos. Para cada línea devuelve:
+- "modelo": el código, modelo o referencia EXACTAMENTE como está escrito (sin corregir ni completar).
+- "cantidad": las unidades en stock como número entero, o null si el listado no muestra unidades para esa línea. No confundas el stock con precios, códigos de barras ni "CAJA 20".
+- "texto": la línea completa tal como se lee.
+No inventes líneas, modelos ni cantidades.
+Responde solo con JSON: {"lineas":[{"modelo":"...","cantidad":0,"texto":"..."}]}`};
+async function readWithClaude(blobs,kind,onp){
+  const out=[];
+  for(let i=0;i<blobs.length;i+=3){
+    onp&&onp(`leyendo con Claude ${Math.min(i+3,blobs.length)}/${blobs.length}`);
+    const v=await SAMPLE.json(PROMPT[kind],{images:blobs.slice(i,i+3),modelTier:'default'});
+    const ls=(v&&Array.isArray(v.lineas))?v.lineas:[];
+    for(const l of ls)out.push({modelo:String(l.modelo??'').trim(),cantidad:(l.cantidad===null||l.cantidad===undefined||l.cantidad==='')?null:Number(l.cantidad),texto:String(l.texto??'').trim()});
+  }
+  return out;
+}
+let TESS=null;
+async function ocrRows(blobs,onp){
+  if(!window.Tesseract){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=ko;document.head.append(s)})}
+  if(!TESS)TESS=await Tesseract.createWorker('spa+eng');
+  const rows=[];for(let i=0;i<blobs.length;i++){onp&&onp(`reconociendo texto ${i+1}/${blobs.length}`);const{data}=await TESS.recognize(blobs[i]);
+    for(const ln of data.lines||[]){const toks=(ln.words||[]).map(w=>({t:w.text,x:(w.bbox.x0+w.bbox.x1)/2}));if(toks.length)rows.push({toks,text:ln.text.trim()})}}
+  return rows;
+}
+
+/* ---------- 3. MODELO Y CANTIDAD POR LÍNEA ---------- */
+const HQ={pedido:/^(CANT(IDAD)?|CANT\.|UDS?\.?|UNIDADES|UNID\.?|QTY|CTD\.?|PEDIDAS?|UNITS)$/i,
+          stock:/^(STOCK|EXISTENCIAS?|DISPONIBLES?|ALMAC[EÉ]N|UDS?\.?|UNIDADES|UNID\.?|CANT(IDAD)?|CANT\.|QTY|CTD\.?|INVENTARIO)$/i};
+const UNIT_AFTER=/^(W|WATT|WATTS|MAH|GB|TB|MB|CM|MM|M|MTS?|METROS?|V|L|ML|HZ|KG|G|GR|MIN|H|HORAS|PULGADAS|"|”|·|K|X\d.*|BANDAS|TOMAS|EN|PCS?)$/i;
+const BEFORE_BAD=/^(CAJA|CAJAS|PACK|BLISTER|P[AÁ]G(INA)?\.?|N[ºO°]\.?|REF\.?|PEDIDO|TEL[EÉ]FONO|TLF\.?|CP)$/i;
+const MARK=/^(?:[xX×](\d{1,5})|(\d{1,5})(?:[xX×]|u|ud|uds|und|unid|unidades|pcs|pzs)\.?)$/i;
+const UNITW=/^(u|ud|uds|und|unid|unidad|unidades|pcs|pzs|piezas)\.?$/i;
+function qtyTok(t){const m=/^(\d{1,5})(?:[.,]0{1,2})?$/.exec(t);return m?+m[1]:null}
+function detectHeader(rows,kind){
+  let best=null;
+  for(const r of rows){const qi=r.toks.findIndex(t=>HQ[kind].test(t.t.replace(/[:]/g,'')));if(qi<0)continue;
+    const hasCode=r.toks.some(t=>/^(MODELO|C[OÓ]DIGO|REF(ERENCIA)?\.?|ART[IÍ]CULO|ARTKCULO|ARTκCULO|PRODUCTO|DESCRIPCI[OÓ]N)$/i.test(t.t));
+    if(hasCode){best={x:r.toks[qi].x,col:r.toks[qi].col};break}}
+  return best;
+}
+/* De una fila saca 0..n coincidencias {code,how,qty,qhow,raw} y avisos de modelos no reconocidos */
+function parseRow(r,kind,hdr,cells){
+  const T=r.toks,used=new Set(),hits=[];
+  for(let i=0;i<T.length;i++){
+    if(used.has(i))continue;
+    // probar token, token+siguiente y token+2 siguientes (códigos partidos: "PN- KXTGD310", "GX-AAA4- 1150")
+    let got=null;
+    for(const span of [2,1]){if(i+span>T.length)continue;
+      if(span===2){if(used.has(i+1))continue;if(cells&&T[i+1].col!==T[i].col)continue;
+        const a1=T[i].t,b1=T[i+1].t;if(!(/-$/.test(a1)||/^-/.test(b1)||/^[A-Z]{1,4}-?$/i.test(a1)))continue}
+      const raw=T.slice(i,i+span).map(t=>t.t).join('');
+      if(!looksCode(raw))continue;
+      const f=findCode(raw);if(f&&(span===1||f.how==='exacto')){got={i,span,raw:T.slice(i,i+span).map(t=>t.t).join(' '),...f};break}}
+    if(got){for(let k=0;k<got.span;k++)used.add(i+k);hits.push(got);i+=got.span-1}
+  }
+  // EAN único si no hay modelo
+  if(!hits.length){for(let i=0;i<T.length;i++){const t=T[i].t;if(/^\d{8,9}$/.test(t)){const l=CAT.ean.get(t);if(l&&l.length===1){hits.push({i,span:1,raw:t,it:l[0],how:'código de barras'});used.add(i);break}}}}
+  // posibles modelos no reconocidos (para avisar)
+  const unknown=[];
+  if(!hits.length){for(let i=0;i<T.length;i++){const t=T[i].t;if(looksCode(t)&&/-|^[A-Z]{1,4}\d/i.test(t)&&!/^\d+[.,]\d+$/.test(t)&&!/^\d{1,2}\/\d/.test(t))unknown.push(i)}}
+  const anchors=hits.length?hits.map(h=>h.i):unknown.slice(0,1);
+  const res=[];
+  anchors.forEach((ai,n)=>{
+    const lo=n?anchors[n-1]+1:0,hi=n<anchors.length-1?anchors[n+1]:T.length;
+    const cand=[];
+    for(let j=lo;j<hi;j++){if(used.has(j)||j===ai)continue;const t=T[j].t;
+      const mk=MARK.exec(t);if(mk){cand.push({j,v:+(mk[1]||mk[2]),mark:1});continue}
+      const v=qtyTok(t);if(v===null||v===0)continue;
+      const prev=T[j-1]?.t||'',next=T[j+1]?.t||'';
+      if(BEFORE_BAD.test(prev.replace(/[:.]/g,'')))continue;
+      if(next&&UNIT_AFTER.test(next)&&!UNITW.test(next))continue;
+      if(/^[xX×]$/.test(prev)||UNITW.test(next)){cand.push({j,v,mark:1});continue}
+      cand.push({j,v})}
+    let q=null,qhow='';
+    if(hdr){let b=null;for(const c of cand){const d=cells?(T[c.j].col===hdr.col?0:99):Math.abs(T[c.j].x-hdr.x);if(d<(cells?1:45)&&(!b||d<b.d))b={...c,d}}if(b){q=b.v;qhow='columna'}}
+    if(q===null){const m=cand.find(c=>c.mark);if(m){q=m.v;qhow='indicada'}}
+    if(q===null&&!hdr){const bef=cand.filter(c=>c.j<ai);if(bef.length){q=bef[bef.length-1].v;qhow='delante'}
+      else{const aft=cand.filter(c=>c.j>ai);if(aft.length===1){q=aft[0].v;qhow='detrás'}}}
+    const h=hits.find(x=>x.i===ai);
+    res.push({text:r.text,raw:h?h.raw:T[ai].t,code:h&&h.it?h.it.code:null,how:h?h.how:'',cands:h&&h.cands?h.cands.map(c=>c.code):null,qty:q,qhow});
+  });
+  return res;
+}
+function rowsToLines(rows,kind){
+  const hdr=detectHeader(rows,kind);const cells=rows.some(r=>r.cells);const lines=[];
+  for(const r of rows){for(const p of parseRow(r,kind,hdr,cells)){
+    // descartar ruido: modelo no reconocido sin cantidad
+    if(!p.code&&!p.cands&&p.qty===null)continue;
+    lines.push({id:uid(),...p})}}
+  return{lines,hdr:!!hdr};
+}
+function claudeToLines(ls){
+  const lines=[];
+  for(const l of ls){
+    let f=l.modelo?findCode(l.modelo):null;
+    if(!f||(!f.it&&!f.cands)){// buscar el modelo dentro del texto completo
+      const r={toks:(l.texto||'').split(/\s+/).filter(Boolean).map((t,i)=>({t,x:i})),text:l.texto};
+      const p=parseRow(r,'pedido',null,false).find(x=>x.code||x.cands);
+      if(p)f=p.code?{it:CAT.by.get(N(p.code)),how:p.how}:{cands:p.cands.map(c=>CAT.by.get(N(c)))};
+    }
+    const q=Number.isFinite(l.cantidad)&&l.cantidad>0?Math.round(l.cantidad):null;
+    if(!l.modelo&&!f)continue;
+    lines.push({id:uid(),text:l.texto||l.modelo,raw:l.modelo||'',code:f&&f.it?f.it.code:null,how:f&&f.it?f.how:'',cands:f&&f.cands?f.cands.map(c=>c.code):null,qty:q,qhow:q!==null?'Claude':''});
+  }
+  return lines;
+}
+function clientFrom(rows,name){
+  for(let i=0;i<rows.length;i++){const t=rows[i].text.trim();if(/^CLIENTE:?$/i.test(t)&&rows[i+1])return rows[i+1].text.trim().slice(0,40);
+    const m=/CLIENTE[:\s]+(.{3,40})$/i.exec(t);if(m&&!/CANT|MODELO/i.test(m[1]))return m[1].trim()}
+  return name.replace(/\.[^.]+$/,'').replace(/^[0-9a-f]{8}-/i,'').replace(/[_]+/g,' ').trim().slice(0,40);
+}
+
+/* ---------- 4. ESTADO ---------- */
+const KEY='nathsiv-compras-v1';
+let S={mode:'agrupar',files:[],ov:{},res:{},disc:{},manual:[],brandF:'',showOk:false};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.files))S={...S,...s,files:s.files.filter(f=>f.status==='ok'||f.status==='err')}}catch(e){}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},300)}
+
+async function addFiles(list,kind){
+  for(const file of list){
+    const f={id:uid(),kind,name:file.name,client:'',ext:extOf(file.name),status:'busy',msg:'leyendo…',lines:[],method:'',noQty:false};
+    S.files.push(f);render();
+    try{await processFile(f,file);f.status='ok'}catch(e){console.error(e);f.status='err';f.msg=e&&e.message?e.message:'No se pudo leer'}
+    f._file=file;save();render();
+  }
+}
+async function processFile(f,file,forceAI){
+  const onp=m=>{f.msg=m;renderFiles()};
+  const buf=await file.arrayBuffer();let rows=[],imgs=[],pdf=null;
+  const isImg=/^image\//.test(file.type)||/^(jpe?g|png|heic|webp|gif)$/.test(f.ext);
+  if(f.ext==='pdf'){const r=await readPdfRows(buf,onp);rows=r.rows;pdf=r.pdf;if(r.scan.length)imgs=await pdfPagesToImages(pdf,r.scan,onp);
+    if(forceAI){imgs=await pdfPagesToImages(pdf,Array.from({length:pdf.numPages},(_,i)=>i+1),onp);rows=[]}}
+  else if(/^(xlsx|xls|csv|ods)$/.test(f.ext)){rows=readSheetRows(buf)}
+  else if(isImg){imgs=[await imageToBlob(file)]}
+  else throw new Error('Formato no admitido');
+  f.client=f.client||clientFrom(rows,file.name);
+  let lines=[];let method=[];
+  if(rows.length){const r=rowsToLines(rows,f.kind);lines=r.lines;method.push(r.hdr?'texto (columnas)':'texto')}
+  if(imgs.length){
+    if(SAMPLE&&SAMPLE_IMG){try{lines=lines.concat(claudeToLines(await readWithClaude(imgs,f.kind,onp)));method.push('Claude')}
+      catch(e){if(e&&e.code==='not_granted'){SAMPLE=null;updHint()}else if(e&&e.code==='rate_limited')toast('Claude está ocupado, uso el reconocimiento del dispositivo');
+        const r=rowsToLines(await ocrRows(imgs,onp),f.kind);lines=lines.concat(r.lines);method.push('OCR')}}
+    else{const r=rowsToLines(await ocrRows(imgs,onp),f.kind);lines=lines.concat(r.lines);method.push('OCR')}
+  }
+  f.lines=lines;f.method=method.join(' + ');
+  const ok=lines.filter(l=>l.code).length;
+  f.noQty=f.kind==='stock'&&ok>0&&lines.filter(l=>l.code&&l.qty!==null).length===0;
+  if(!lines.length)f.msg='No se encontraron artículos';
+}
+async function rereadAI(f){
+  if(!f._file){toast('Vuelve a subir el archivo para leerlo con Claude');return}
+  if(!(SAMPLE&&SAMPLE_IMG)){toast('La lectura con Claude no está disponible aquí');return}
+  f.status='busy';f.msg='leyendo con Claude…';render();
+  try{const keep=f.lines;await processFile(f,f._file,true);if(!f.lines.length)f.lines=keep;f.status='ok'}catch(e){f.status='err';f.msg=e.message||'Error'}
+  save();render();
+}
+
+/* agrupación */
+function lineCode(l){return S.res[l.id]||l.code}
+function agg(){
+  const items=new Map(),issues=[],stk=new Map(),stkInfo={noQty:new Set(),unk:[]};
+  const add=(code,qty,src)=>{const it=CAT.by.get(N(code));if(!it)return;let o=items.get(it.code);
+    if(!o){o={code:it.code,num:it.num,desc:it.desc,brand:it.brand,caja:it.caja,qty:0,src:new Map(),how:new Set()};items.set(it.code,o)}
+    o.qty+=qty;o.src.set(src,(o.src.get(src)||0)+qty)};
+  for(const f of S.files){if(f.status!=='ok')continue;
+    for(const l of f.lines){if(S.disc[l.id])continue;const code=lineCode(l);const q=S.ov['L'+l.id]!==undefined?S.ov['L'+l.id]:l.qty;
+      if(f.kind==='pedido'){
+        if(!code){issues.push({f,l,type:l.cands?'ambiguo':'sin'});continue}
+        if(!(q>0)){issues.push({f,l,type:'qty',code});continue}
+        add(code,q,f.client||f.name);const o=items.get(CAT.by.get(N(code)).code);if(l.how&&l.how!=='exacto'&&!S.res[l.id])o.how.add(l.how+(l.raw?` (${l.raw})`:''));if(l.qhow==='detrás')o.how.add('cantidad tras el modelo')}
+      else{
+        if(!code){stkInfo.unk.push({f,l});continue}
+        const it=CAT.by.get(N(code));const s=stk.get(it.code)||{v:0,known:false,files:new Set()};
+        if(q>0||q===0){s.v+=q;s.known=true}else stkInfo.noQty.add(it.code);s.files.add(f.client||f.name);stk.set(it.code,s)}}}
+  for(const m of S.manual){add(m.code,m.qty,'Añadido a mano')}
+  const out=[];
+  for(const o of items.values()){
+    const ov=S.ov[o.code]||{};if(ov.del)continue;
+    const r={...o,src:[...o.src].map(([k,v])=>`${k}: ${v}`).join(' · '),how:[...o.how]};
+    r.qtyOrig=r.qty;if(ov.qty!==undefined)r.qty=ov.qty;if(ov.brand)r.brand=ov.brand;
+    const s=stk.get(o.code);r.stockKnown=!!(s&&s.known);r.stockListed=!!s;r.stockOrig=s&&s.known?s.v:null;
+    r.stock=ov.stock!==undefined?ov.stock:(r.stockOrig??0);r.stockEd=ov.stock!==undefined;r.qtyEd=ov.qty!==undefined&&ov.qty!==r.qtyOrig;
+    r.buy=Math.max(0,r.qty-r.stock);out.push(r)}
+  out.sort((a,b)=>a.brand.localeCompare(b.brand,'es')||(a.num-b.num)||a.code.localeCompare(b.code));
+  return{rows:out,issues,stkInfo};
+}
+function brandSummary(rows){
+  const m=new Map();const stock=S.mode==='stock';
+  for(const r of rows){const b=m.get(r.brand)||{brand:r.brand,refs:0,units:0,refsAll:0,unitsAll:0};b.refsAll++;b.unitsAll+=r.qty;
+    const pend=stock?r.buy:r.qty;if(pend>0){b.refs++;b.units+=pend}m.set(r.brand,b)}
+  return[...m.values()].sort((a,b)=>a.brand.localeCompare(b.brand,'es'));
+}
+
+/* ---------- render ---------- */
+const ICON={x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',ai:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>'};
+function renderFiles(){
+  for(const kind of['pedido','stock']){
+    const L=S.files.filter(f=>f.kind===kind);const ul=$(kind==='pedido'?'lOrd':'lStk');
+    $(kind==='pedido'?'ordCount':'stkCount').textContent=L.length?`${L.length} archivo${L.length>1?'s':''}`:'';
+    ul.innerHTML=L.map(f=>{
+      const ok=f.lines.filter(l=>lineCode(l)&&!S.disc[l.id]).length,bad=f.lines.filter(l=>!lineCode(l)&&!S.disc[l.id]).length,nq=f.lines.filter(l=>lineCode(l)&&!(l.qty>0||S.ov['L'+l.id]>0)&&!S.disc[l.id]).length;
+      let st;
+      if(f.status==='busy')st=`<span class="spin"></span>${esc(f.msg)}`;
+      else if(f.status==='err')st=`<span class="e">${esc(f.msg)}</span>`;
+      else{const parts=[`<span class="o">${ok} artículo${ok===1?'':'s'}</span>`];
+        if(bad)parts.push(`<span class="w">${bad} sin identificar</span>`);
+        if(kind==='pedido'&&nq)parts.push(`<span class="w">${nq} sin cantidad</span>`);
+        if(f.noQty)parts.push(`<span class="w">sin unidades de stock</span>`);
+        if(!f.lines.length)parts.push(`<span class="w">${esc(f.msg||'sin artículos')}</span>`);
+        parts.push(esc(f.method));st=parts.join(' · ')}
+      return`<li class="file" data-id="${f.id}"><div class="ext">${esc((f.ext||'?').toUpperCase().slice(0,4))}</div>
+        <div><div class="fn">${kind==='pedido'?`<input value="${esc(f.client||f.name)}" data-cl="${f.id}" aria-label="Nombre del cliente">`:esc(f.name)}</div><div class="fs">${st}</div></div>
+        <div class="fa">${f.status!=='busy'&&SAMPLE&&SAMPLE_IMG?`<button class="btn sm ghost" data-ai="${f.id}" title="Volver a leer con Claude" aria-label="Volver a leer con Claude">${ICON.ai}</button>`:''}<button class="btn sm ghost" data-rm="${f.id}" title="Quitar" aria-label="Quitar archivo">${ICON.x}</button></div></li>`}).join('');
+  }
+}
+function render(){
+  const stock=S.mode==='stock';
+  $('mAgr').setAttribute('aria-pressed',String(!stock));$('mStk').setAttribute('aria-pressed',String(stock));
+  $('cStk').hidden=!stock;$('inGrid').classList.toggle('one',!stock);$('showOkL').hidden=!stock;$('showOk').checked=!!S.showOk;
+  renderFiles();
+  const has=S.files.some(f=>f.kind==='pedido')||S.manual.length;
+  $('rev').hidden=!has;$('start').hidden=!!has;if(!has)return;
+  const A=agg();const B=brandSummary(A.rows);
+  if(S.brandF&&!B.some(b=>b.brand===S.brandF))S.brandF='';
+  const totRefs=B.reduce((s,b)=>s+b.refs,0),totU=B.reduce((s,b)=>s+b.units,0);
+  $('revTitle').textContent=stock?'Compras a realizar':'Pedidos agrupados';
+  const okN=A.rows.filter(r=>r.buy===0).length;
+  $('kpis').innerHTML=[[fmt(totRefs),stock?'referencias por comprar':'referencias'],[fmt(totU),stock?'unidades por comprar':'unidades pedidas'],[fmt(B.filter(b=>b.refs).length),'marcas']].concat(stock?[[fmt(okN),'con stock suficiente']]:[]).map(k=>`<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+  $('brands').innerHTML=`<button class="bchip" data-b="" aria-pressed="${!S.brandF}"><b>Todas</b><span>${fmt(totRefs)} ref · ${fmt(totU)} uds</span></button>`+B.map(b=>`<button class="bchip" data-b="${esc(b.brand)}" aria-pressed="${S.brandF===b.brand}"><b>${esc(b.brand)}</b><span>${fmt(b.refs)} ref · ${fmt(b.units)} uds</span></button>`).join('');
+  renderIssues(A);renderTable(A,B);
+}
+function renderIssues(A){
+  const it=A.issues,si=A.stkInfo;const box=$('issues');
+  const nStkUnk=si.unk.filter(x=>!S.disc[x.l.id]).length;
+  const noQtyStock=S.mode==='stock'?A.rows.filter(r=>r.stockListed&&!r.stockKnown&&!r.stockEd):[];
+  const total=it.length+nStkUnk+noQtyStock.length;
+  box.hidden=!total;if(!total)return;
+  $('issSum').innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18v.01"/></svg>${total} aviso${total>1?'s':''} para revisar antes de descargar`;
+  const row=(x,stockKind)=>{const l=x.l;const where=`${esc(x.f.client||x.f.name)}${l.text?` · «${esc(l.text.slice(0,90))}»`:''}`;
+    let msg,acts='';
+    if(x.type==='qty'){msg=`<code>${esc(x.code)}</code> identificado pero <b>sin cantidad</b>`;acts=`<input class="q" inputmode="numeric" placeholder="Uds" data-lq="${l.id}" aria-label="Cantidad"><button class="btn sm" data-dc="${l.id}">Descartar</button>`}
+    else if(x.type==='ambiguo'){msg=`<code>${esc(l.raw)}</code> coincide con varios modelos: elige el correcto`;
+      acts=`<button class="btn sm" data-pk="${l.id}">Buscar</button><button class="btn sm" data-dc="${l.id}">Descartar</button>`;
+      msg+=`<div class="cands">${l.cands.map(c=>`<button class="btn sm" data-cd="${l.id}" data-code="${esc(c)}">${esc(c)}</button>`).join('')}</div>`}
+    else{msg=`<code>${esc(l.raw||'—')}</code> no está en el catálogo${stockKind?' (stock)':''}${l.qty?` · ${l.qty} uds`:''}`;acts=`<button class="btn sm" data-pk="${l.id}">Asignar modelo</button><button class="btn sm" data-dc="${l.id}">Descartar</button>`}
+    return`<div class="iss"><div class="t">${msg}<div class="src">${where}</div></div><div class="acts">${acts}</div></div>`};
+  let h=it.map(x=>row(x,false)).join('');
+  if(nStkUnk)h+=`<details style="margin-top:8px"><summary class="small" style="cursor:pointer">${nStkUnk} línea${nStkUnk>1?'s':''} del stock sin identificar</summary>${si.unk.filter(x=>!S.disc[x.l.id]).slice(0,200).map(x=>row({...x,type:'sin'},true)).join('')}</details>`;
+  if(noQtyStock.length)h+=`<div class="iss"><div class="t"><b>${noQtyStock.length} artículo${noQtyStock.length>1?'s':''}</b> aparecen en el stock pero el listado no indica unidades. Se cuentan como 0 hasta que escribas el stock en la tabla.<div class="src">${noQtyStock.slice(0,12).map(r=>esc(r.code)).join(', ')}${noQtyStock.length>12?'…':''}</div></div><div class="acts"></div></div>`;
+  $('issList').innerHTML=h;
+}
+function renderTable(A,B){
+  const stock=S.mode==='stock';const q=N($('q').value);const qs=$('q').value.trim().toUpperCase();
+  const brands=[...new Set(CAT.items.map(i=>i.brand))].sort((a,b)=>a.localeCompare(b,'es'));
+  $('thd').innerHTML=`<tr><th>Modelo</th><th>Descripción</th><th>Marca</th><th class="n">Pedida</th>${stock?'<th class="n">Stock</th><th>Cálculo</th><th class="n">Por comprar</th>':''}<th>Pedidos</th><th></th></tr>`;
+  let rows=A.rows.filter(r=>(!S.brandF||r.brand===S.brandF)&&(!qs||N(r.code).includes(q)||r.desc.toUpperCase().includes(qs)));
+  const hidden=stock&&!S.showOk?rows.filter(r=>r.buy===0).length:0;
+  if(stock&&!S.showOk)rows=rows.filter(r=>r.buy>0);
+  let h='',cur=null;const sm=new Map(B.map(b=>[b.brand,b]));
+  for(const r of rows){
+    if(r.brand!==cur){cur=r.brand;const b=sm.get(cur);h+=`<tr class="bh"><td colspan="${stock?9:6}">${esc(cur)}<span>${fmt(b.refs)} ref · ${fmt(b.units)} uds ${stock?'por comprar':'pedidas'}</span></td></tr>`}
+    const tags=r.how.map(x=>`<span class="tag w" title="Comprueba que es el modelo correcto">${esc(x)}</span>`).join('');
+    const opts=brands.map(b=>`<option${b===r.brand?' selected':''}>${esc(b)}</option>`).join('');
+    h+=`<tr class="${stock&&r.buy===0?'okrow ok':''}"><td class="code">${esc(r.code)}<span class="tag">Nº ${r.num}</span>${tags}</td><td class="desc">${esc(r.desc)}</td>
+      <td class="brand-c"><select class="bsel" data-br="${esc(r.code)}" aria-label="Marca">${opts}</select></td>
+      <td class="n" data-l="Pedida"><input class="q${r.qtyEd?' ed':''}" inputmode="numeric" value="${r.qty}" data-qc="${esc(r.code)}" aria-label="Cantidad pedida"></td>
+      ${stock?`<td class="n" data-l="Stock"><input class="q${r.stockEd?' ed':''}" inputmode="numeric" value="${r.stockKnown||r.stockEd?r.stock:''}" placeholder="${r.stockListed?'?':'0'}" data-sc="${esc(r.code)}" aria-label="Stock almacén"></td>
+      <td class="calc" data-l="Cálculo">${r.qty} – ${r.stock}</td><td class="n buy" data-l="Por comprar"><b>${r.buy}</b>${r.buy===0?'<span class="tag ok">stock suficiente</span>':''}</td>`:''}
+      <td class="srcs srcs-c">${esc(r.src)}</td><td class="del"><button class="btn sm ghost" data-del="${esc(r.code)}" aria-label="Quitar ${esc(r.code)}">${ICON.x}</button></td></tr>`;
+  }
+  $('tbd').innerHTML=h||`<tr><td colspan="9" class="empty">${A.rows.length?'Ningún artículo coincide con el filtro.':'Todavía no hay artículos identificados.'}</td></tr>`;
+  const totRefs=B.reduce((s,b)=>s+b.refs,0),totU=B.reduce((s,b)=>s+b.units,0);
+  $('footTxt').textContent=`${fmt(totRefs)} referencias · ${fmt(totU)} unidades ${stock?'por comprar':'pedidas'} en ${B.filter(b=>b.refs).length} marcas`+(hidden?` · ${hidden} con stock suficiente ocultos`:'')+(A.issues.length?` · ${A.issues.length} avisos sin resolver`:'');
+}
+
+/* ---------- eventos ---------- */
+function bindDrop(zone,input,kind){
+  input.addEventListener('change',()=>{if(input.files.length)addFiles([...input.files],kind);input.value=''});
+  ['dragenter','dragover'].forEach(e=>zone.addEventListener(e,ev=>{ev.preventDefault();zone.classList.add('over')}));
+  ['dragleave','drop'].forEach(e=>zone.addEventListener(e,ev=>{ev.preventDefault();zone.classList.remove('over')}));
+  zone.addEventListener('drop',ev=>{const fl=[...(ev.dataTransfer?.files||[])];if(fl.length)addFiles(fl,kind)});
+}
+bindDrop($('dOrd'),$('fOrd'),'pedido');bindDrop($('dStk'),$('fStk'),'stock');
+$('mAgr').onclick=()=>{S.mode='agrupar';save();render()};$('mStk').onclick=()=>{S.mode='stock';save();render()};
+$('showOk').onchange=e=>{S.showOk=e.target.checked;save();render()};
+$('q').addEventListener('input',()=>{const A=agg();renderTable(A,brandSummary(A.rows))});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.rm!==undefined){S.files=S.files.filter(f=>f.id!==d.rm);save();render()}
+  else if(d.ai){const f=S.files.find(x=>x.id===d.ai);if(f)rereadAI(f)}
+  else if(d.b!==undefined){S.brandF=d.b;render()}
+  else if(d.dc){S.disc[d.dc]=true;save();render()}
+  else if(d.cd){S.res[d.cd]=d.code;save();render();toast(`Asignado ${d.code}`)}
+  else if(d.pk){openPick({line:d.pk})}
+  else if(d.del){S.ov[d.del]={...(S.ov[d.del]||{}),del:true};save();render();toast(`Quitado ${d.del}`)}
+});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  const num=v=>{v=String(v).replace(/\D/g,'');return v===''?undefined:Math.min(99999,parseInt(v,10))};
+  if(d.qc){const v=num(t.value);S.ov[d.qc]={...(S.ov[d.qc]||{}),qty:v===undefined?0:v};save();render()}
+  else if(d.sc){const v=num(t.value);const o={...(S.ov[d.sc]||{})};if(v===undefined)delete o.stock;else o.stock=v;S.ov[d.sc]=o;save();render()}
+  else if(d.br){S.ov[d.br]={...(S.ov[d.br]||{}),brand:t.value};save();render()}
+  else if(d.lq){const v=num(t.value);if(v){S.ov['L'+d.lq]=v;save();render()}}
+  else if(d.cl){const f=S.files.find(x=>x.id===d.cl);if(f){f.client=t.value.trim()||f.name;save();render()}}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList?.contains('q'))e.target.blur()});
+
+/* buscador del catálogo */
+let PK=null;
+function openPick(ctx){PK=ctx;const l=ctx.line?findLine(ctx.line):null;
+  $('pkT').textContent=ctx.line?'Asignar modelo del catálogo':'Añadir artículo';
+  $('pkCtx').textContent=l?`Leído: «${(l.text||l.raw||'').slice(0,120)}»`:'Busca el modelo y escribe la cantidad.';
+  $('pkQ').value=l&&l.raw?l.raw:'';$('pkQty').value=l&&l.qty?l.qty:'';$('pkQtyF').hidden=false;
+  $('dPick').hidden=false;pkSearch();setTimeout(()=>$('pkQ').focus(),30)}
+function findLine(id){for(const f of S.files)for(const l of f.lines)if(l.id===id)return l;return null}
+function pkSearch(){const q=$('pkQ').value.trim().toUpperCase(),k=N(q);let r=[];
+  if(k.length>=2){const words=q.split(/\s+/).filter(Boolean);
+    for(const it of CAT.items){const c=N(it.code);let sc=0;if(c===k)sc=100;else if(c.startsWith(k))sc=60;else if(c.includes(k))sc=40;else if(words.every(w=>it.desc.includes(w)))sc=20;if(sc)r.push([sc,it])}
+    r.sort((a,b)=>b[0]-a[0]||a[1].num-b[1].num);r=r.slice(0,30).map(x=>x[1])}
+  $('pkRes').innerHTML=r.map(it=>`<li><button data-pick="${esc(it.code)}"><i>Nº ${it.num}</i><b>${esc(it.code)}</b><span>${esc(it.desc)} · ${esc(it.brand)}</span></button></li>`).join('')||(k.length>=2?'<li class="mut small" style="padding:10px">Sin resultados en el catálogo.</li>':'')}
+$('pkQ').addEventListener('input',pkSearch);
+$('pkRes').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b)return;const code=b.dataset.pick;const qv=parseInt(String($('pkQty').value).replace(/\D/g,''),10);
+  if(PK.line){S.res[PK.line]=code;if(qv>0)S.ov['L'+PK.line]=qv}
+  else{if(!(qv>0)){$('pkQty').focus();toast('Escribe la cantidad');return}S.manual.push({code,qty:qv});const o=S.ov[code];if(o&&o.del)delete o.del}
+  $('dPick').hidden=true;save();render();toast(`${code} ${PK.line?'asignado':'añadido'}`)});
+$('pkCancel').onclick=()=>$('dPick').hidden=true;
+$('dPick').addEventListener('click',e=>{if(e.target.id==='dPick')$('dPick').hidden=true});
+$('bAdd').onclick=()=>openPick({});
+$('bClear').onclick=()=>{$('dConf').hidden=false};
+$('cfNo').onclick=()=>$('dConf').hidden=true;
+$('cfYes').onclick=()=>{S={...S,files:[],ov:{},res:{},disc:{},manual:[],brandF:''};$('dConf').hidden=true;save();render()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('dPick').hidden=true;$('dConf').hidden=true}});
+
+/* ---------- 5. EXCEL ---------- */
+const BRZ='FF9A6B37',IVR='FFFAF6EE',SOFT='FFF2EBDD',INK='FF2A2219';
+function sheetName(b,used){let n=String(b).replace(/[\[\]:*?\/\\]/g,'-').slice(0,31)||'SIN MARCA';let k=n,i=2;while(used.has(k.toUpperCase()))k=n.slice(0,28)+' '+(i++);used.add(k.toUpperCase());return k}
+const qn=n=>`'${n.replace(/'/g,"''")}'`;
+function styleHead(row){row.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'},name:'Calibri',size:11};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BRZ}};c.alignment={vertical:'middle',horizontal:'center',wrapText:true};c.border={bottom:{style:'thin',color:{argb:'FF7A5226'}}}});row.height=30}
+function titleRows(ws,t,sub,ncol){ws.mergeCells(1,1,1,ncol);ws.mergeCells(2,1,2,ncol);const a=ws.getCell(1,1);a.value=t;a.font={bold:true,size:16,color:{argb:'FF7A5226'},name:'Calibri'};
+  const b=ws.getCell(2,1);b.value=sub;b.font={size:10,color:{argb:'FF7B6D5A'},name:'Calibri'};ws.getRow(1).height=24}
+function zebra(ws,from,to,ncol){for(let r=from;r<=to;r++){const row=ws.getRow(r);for(let c=1;c<=ncol;c++){const cell=row.getCell(c);cell.border={bottom:{style:'hair',color:{argb:'FFE4D8C3'}}};if((r-from)%2)cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:IVR}};cell.font={...(cell.font||{}),name:'Calibri',size:11}}}}
+function totalRow(row,ncol){for(let c=1;c<=ncol;c++){const cell=row.getCell(c);cell.font={bold:true,name:'Calibri',size:11,color:{argb:INK}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:SOFT}};cell.border={top:{style:'thin',color:{argb:BRZ}}}}}
+async function buildXlsx(){
+  const A=agg();const stock=S.mode==='stock';const d=new Date();const fecha=d.toLocaleDateString('es-ES');
+  const wb=new ExcelJS.Workbook();wb.creator='Nathsiv Trade S.L.';wb.created=d;wb.calcProperties={fullCalcOnLoad:true};
+  const res=wb.addWorksheet('Resumen',{views:[{state:'frozen',ySplit:4,showGridLines:false}],properties:{tabColor:{argb:BRZ}}});
+  const used=new Set(['RESUMEN','STOCK SUFICIENTE','SIN IDENTIFICAR','DETALLE PEDIDOS']);
+  const byB=new Map();for(const r of A.rows){if(!byB.has(r.brand))byB.set(r.brand,[]);byB.get(r.brand).push(r)}
+  const brands=[...byB.keys()].sort((a,b)=>a.localeCompare(b,'es'));
+  const resRows=[];
+  for(const b of brands){
+    const all=byB.get(b);const list=stock?all.filter(r=>r.buy>0):all.filter(r=>r.qty>0);
+    if(!list.length){resRows.push({b,sheet:null,refs:0,ped:all.reduce((s,r)=>s+r.qty,0),stk:all.reduce((s,r)=>s+r.stock,0),buy:0});continue}
+    const name=sheetName(b,used);
+    const ws=wb.addWorksheet(name,{views:[{state:'frozen',ySplit:4,showGridLines:false}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    const H=stock?['Nº CAT.','MODELO','DESCRIPCIÓN','CAJA','CANT. PEDIDA','STOCK ALMACÉN','CÁLCULO','POR COMPRAR','PEDIDOS']:['Nº CAT.','MODELO','DESCRIPCIÓN','CAJA','CANTIDAD','PEDIDOS'];
+    ws.columns=(stock?[9,18,42,11,13,14,14,13,48]:[9,18,46,11,12,56]).map(w=>({width:w}));
+    titleRows(ws,`${b} · ${stock?'Compras':'Pedidos agrupados'}`,`Nathsiv Trade S.L. · ${fecha} · ${list.length} referencias`,H.length);
+    ws.getRow(3).height=6;{const hr=ws.getRow(4);hr.values=H;styleHead(hr)}
+    const r0=5;
+    list.forEach((r,i)=>{const n=r0+i;
+      if(stock)ws.getRow(n).values=[r.num,r.code,r.desc,r.caja,r.qty,r.stockKnown||r.stockEd?r.stock:null,{formula:`E${n}&" – "&N(F${n})`,result:`${r.qty} – ${r.stock}`},{formula:`MAX(0,E${n}-N(F${n}))`,result:r.buy},r.src];
+      else ws.getRow(n).values=[r.num,r.code,r.desc,r.caja,r.qty,r.src]});
+    const last=r0+list.length-1,tr=last+1;
+    zebra(ws,r0,last,H.length);
+    for(let n=r0;n<=last;n++){const row=ws.getRow(n);row.getCell(2).font={bold:true,name:'Calibri',size:11};row.getCell(3).alignment={wrapText:true,vertical:'middle'};row.getCell(H.length).alignment={wrapText:true,vertical:'middle'};row.getCell(H.length).font={size:9,color:{argb:'FF7B6D5A'},name:'Calibri'};
+      if(stock){row.getCell(7).alignment={horizontal:'center'};row.getCell(8).font={bold:true,size:12,color:{argb:'FF7A5226'},name:'Calibri'}}row.getCell(1).alignment={horizontal:'center'}}
+    const T=ws.getRow(tr);
+    if(stock)T.values=['TOTAL',{formula:`COUNTA(B${r0}:B${last})&" ref."`,result:`${list.length} ref.`},'','',{formula:`SUM(E${r0}:E${last})`,result:list.reduce((s,r)=>s+r.qty,0)},{formula:`SUM(F${r0}:F${last})`,result:list.reduce((s,r)=>s+r.stock,0)},'',{formula:`SUM(H${r0}:H${last})`,result:list.reduce((s,r)=>s+r.buy,0)},''];
+    else T.values=['TOTAL',{formula:`COUNTA(B${r0}:B${last})&" ref."`,result:`${list.length} ref.`},'','',{formula:`SUM(E${r0}:E${last})`,result:list.reduce((s,r)=>s+r.qty,0)},''];
+    totalRow(T,H.length);
+    ws.autoFilter={from:{row:4,column:1},to:{row:last,column:H.length}};
+    resRows.push({b,sheet:name,r0,last,tr,refs:list.length,ped:list.reduce((s,r)=>s+r.qty,0),stk:list.reduce((s,r)=>s+r.stock,0),buy:list.reduce((s,r)=>s+r.buy,0)});
+  }
+  // Resumen
+  const RH=stock?['MARCA','REFERENCIAS POR COMPRAR','UNIDADES PEDIDAS','STOCK ALMACÉN','UNIDADES POR COMPRAR']:['MARCA','REFERENCIAS','UNIDADES PEDIDAS'];
+  res.columns=(stock?[26,16,16,16,18]:[26,16,18]).map(w=>({width:w}));
+  titleRows(res,stock?'Resumen de compras':'Resumen de pedidos agrupados',`Nathsiv Trade S.L. · ${fecha} · ${S.files.filter(f=>f.kind==='pedido'&&f.status==='ok').length} pedidos${stock?` · ${S.files.filter(f=>f.kind==='stock'&&f.status==='ok').length} archivos de stock`:''}`,RH.length);
+  res.getRow(3).height=6;const hr=res.getRow(4);hr.values=RH;styleHead(hr);
+  let n=5;const rs=resRows.filter(x=>x.sheet||!stock);
+  for(const x of rs){const row=res.getRow(n);
+    if(x.sheet){const s=qn(x.sheet);
+      row.values=stock?[{text:x.b,hyperlink:`#${s}!A1`},{formula:`COUNTA(${s}!B${x.r0}:B${x.last})`,result:x.refs},{formula:`${s}!E${x.tr}`,result:x.ped},{formula:`${s}!F${x.tr}`,result:x.stk},{formula:`${s}!H${x.tr}`,result:x.buy}]
+                     :[{text:x.b,hyperlink:`#${s}!A1`},{formula:`COUNTA(${s}!B${x.r0}:B${x.last})`,result:x.refs},{formula:`${s}!E${x.tr}`,result:x.ped}];
+      row.getCell(1).font={color:{argb:'FF7A5226'},underline:true,bold:true,name:'Calibri',size:11}}
+    else row.values=[x.b,0,x.ped];
+    n++}
+  const lastR=n-1;zebra(res,5,lastR,RH.length);for(let r=5;r<=lastR;r++){const c=res.getRow(r).getCell(1);c.font={color:{argb:'FF7A5226'},underline:!!rs[r-5].sheet,bold:true,name:'Calibri',size:11}}
+  const TR=res.getRow(n);const L=c=>String.fromCharCode(64+c);
+  const sums=stock?[rs.reduce((t,x)=>t+x.refs,0),rs.reduce((t,x)=>t+x.ped,0),rs.reduce((t,x)=>t+x.stk,0),rs.reduce((t,x)=>t+x.buy,0)]:[rs.reduce((t,x)=>t+x.refs,0),rs.reduce((t,x)=>t+x.ped,0)];
+  TR.values=['TOTAL',...RH.slice(1).map((_,i)=>({formula:`SUM(${L(i+2)}5:${L(i+2)}${lastR})`,result:sums[i]}))];totalRow(TR,RH.length);
+  if(stock){const ok=A.rows.filter(r=>r.buy===0).length;res.getCell(n+2,1).value=`${ok} referencias pedidas tienen stock suficiente y no se incluyen en las compras (ver pestaña «Stock suficiente»).`;res.getCell(n+2,1).font={italic:true,size:10,color:{argb:'FF7B6D5A'}};
+    res.getCell(n+3,1).value='Por comprar = MAX(0; cantidad pedida − stock almacén). Un stock vacío cuenta como 0.';res.getCell(n+3,1).font={italic:true,size:10,color:{argb:'FF7B6D5A'}}}
+  // Stock suficiente
+  if(stock){const okR=A.rows.filter(r=>r.buy===0);if(okR.length){const ws=wb.addWorksheet('Stock suficiente',{views:[{state:'frozen',ySplit:4,showGridLines:false}],properties:{tabColor:{argb:'FF3F7A4A'}}});
+    const H=['MARCA','Nº CAT.','MODELO','DESCRIPCIÓN','CANT. PEDIDA','STOCK ALMACÉN','CÁLCULO','POR COMPRAR'];ws.columns=[16,9,18,40,13,14,14,13].map(w=>({width:w}));
+    titleRows(ws,'Artículos con stock suficiente',`No se compran · ${okR.length} referencias`,H.length);ws.getRow(3).height=6;const h=ws.getRow(4);h.values=H;styleHead(h);
+    okR.forEach((r,i)=>{const k=5+i;ws.getRow(k).values=[r.brand,r.num,r.code,r.desc,r.qty,r.stock,{formula:`E${k}&" – "&F${k}`,result:`${r.qty} – ${r.stock}`},{formula:`MAX(0,E${k}-F${k})`,result:0}]});
+    zebra(ws,5,4+okR.length,H.length)}}
+  // Sin identificar
+  const unk=A.issues;if(unk.length){const ws=wb.addWorksheet('Sin identificar',{views:[{state:'frozen',ySplit:4,showGridLines:false}],properties:{tabColor:{argb:'FFA8392E'}}});
+    const H=['PEDIDO','MODELO LEÍDO','CANTIDAD','MOTIVO','TEXTO LEÍDO'];ws.columns=[24,20,11,26,60].map(w=>({width:w}));
+    titleRows(ws,'Líneas sin identificar',`No incluidas en las compras · ${unk.length} líneas`,H.length);ws.getRow(3).height=6;const h=ws.getRow(4);h.values=H;styleHead(h);
+    unk.forEach((x,i)=>{ws.getRow(5+i).values=[x.f.client||x.f.name,x.l.raw||'',x.l.qty??'',x.type==='qty'?'Sin cantidad':x.type==='ambiguo'?'Varios modelos posibles':'No está en el catálogo',x.l.text||'']});zebra(ws,5,4+unk.length,H.length)}
+  // Detalle
+  {const ws=wb.addWorksheet('Detalle pedidos',{views:[{state:'frozen',ySplit:4,showGridLines:false}]});const H=['PEDIDO','Nº CAT.','MODELO','MARCA','DESCRIPCIÓN','CANTIDAD'];ws.columns=[26,9,18,16,44,11].map(w=>({width:w}));
+    titleRows(ws,'Detalle por pedido','Líneas identificadas de cada pedido',H.length);ws.getRow(3).height=6;const h=ws.getRow(4);h.values=H;styleHead(h);let k=5;
+    for(const f of S.files){if(f.kind!=='pedido'||f.status!=='ok')continue;for(const l of f.lines){if(S.disc[l.id])continue;const code=lineCode(l);const q=S.ov['L'+l.id]!==undefined?S.ov['L'+l.id]:l.qty;if(!code||!(q>0))continue;const it=CAT.by.get(N(code));const ov=S.ov[it.code]||{};if(ov.del)continue;ws.getRow(k++).values=[f.client||f.name,it.num,it.code,ov.brand||it.brand,it.desc,q]}}
+    for(const m of S.manual){const it=CAT.by.get(N(m.code));if(!it)continue;ws.getRow(k++).values=['Añadido a mano',it.num,it.code,it.brand,it.desc,m.qty]}
+    if(k>5)zebra(ws,5,k-1,H.length)}
+  return wb;
+}
+$('bXls').onclick=async()=>{
+  const b=$('bXls');b.disabled=true;const old=b.innerHTML;b.innerHTML='<span class="spin"></span>Generando…';
+  try{const wb=await buildXlsx();const buf=await wb.xlsx.writeBuffer();
+    const d=new Date(),p=x=>String(x).padStart(2,'0');const fn=`${S.mode==='stock'?'COMPRAS':'PEDIDOS_AGRUPADOS'}_${p(d.getDate())}-${p(d.getMonth()+1)}-${d.getFullYear()}.xlsx`;
+    const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    window.__LAST_XLSX={fn,blob};
+    let done=false;try{const dl=await window.claude?.use?.('downloads');if(dl){await dl.save({filename:fn,data:blob});done=true}}catch(e){if(e&&/declin|cancel|abort/i.test(String(e.code||e.message)))done=true}
+    if(!done){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+    toast(`Excel listo: ${fn}`)}
+  catch(e){console.error(e);toast('No se pudo generar el Excel: '+(e.message||e))}
+  finally{b.disabled=false;b.innerHTML=old}
+};
+
+/* arranque */
+window.__GC={S,agg,findCode,CAT,rowsToLines,claudeToLines,buildXlsx};
+render();
+loadCat().then(()=>{render()}).catch(e=>{toast('No se pudo cargar el catálogo');console.error(e)});
+addEventListener('claude:export',e=>{const A=agg();e.detail.setRows('#tbl',A.rows.map(r=>({Marca:r.brand,'Nº':r.num,Modelo:r.code,Descripción:r.desc,Pedida:r.qty,...(S.mode==='stock'?{Stock:r.stock,'Por comprar':r.buy}:{}),Pedidos:r.src})))});
+}
+</script>
+</body>
+</html>
